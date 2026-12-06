@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<title>确认收款</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f5f5f5;display:flex;justify-content:center;align-items:center;min-height:100vh}
+.card{background:#fff;border-radius:12px;padding:30px;width:90%;max-width:360px;text-align:center;box-shadow:0 2px 12px rgba(0,0,0,.08)}
+.title{font-size:18px;font-weight:600;color:#333;margin-bottom:8px}
+.desc{font-size:14px;color:#888;margin-bottom:24px;line-height:1.6}
+.btn{display:inline-block;width:100%;padding:12px;background:#07c160;color:#fff;border:none;border-radius:8px;font-size:16px;cursor:pointer}
+.btn:active{background:#06ad56}
+.btn.disabled{background:#ccc;cursor:not-allowed}
+.status{margin-top:16px;font-size:14px;color:#888;word-break:break-all}
+.error{color:#e64340}
+.success{color:#07c160}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="title" id="title">正在加载...</div>
+  <div class="desc" id="desc">请稍候</div>
+  <button class="btn" id="btn" style="display:none" onclick="doTransfer()">确认收款</button>
+  <div class="status" id="status"></div>
+</div>
+<script>
+var mchId='',appId='',pkg='',transferRunning=false;
+
+function getEl(id){return document.getElementById(id)}
+
+function showError(msg){
+  getEl('title').textContent='参数错误';
+  getEl('desc').textContent=msg;
+  getEl('desc').className='desc error';
+}
+
+function showTransferUI(){
+  getEl('title').textContent='商家转账';
+  getEl('desc').textContent='点击下方按钮确认收款';
+  getEl('btn').style.display='block';
+  getEl('btn').textContent='确认收款';
+  if(typeof WeixinJSBridge!=='undefined'){
+    doTransfer();
+  }else{
+    document.addEventListener('WeixinJSBridgeReady',function(){doTransfer()},false);
+  }
+}
+
+function doTransfer(){
+  if(transferRunning){return}
+  transferRunning=true;
+  getEl('btn').className='btn disabled';
+  getEl('btn').textContent='处理中...';
+  getEl('btn').disabled=true;
+  getEl('status').className='status';
+  getEl('status').textContent='正在调起微信收款...';
+
+  if(typeof WeixinJSBridge==='undefined'){
+    getEl('status').textContent='请在微信中打开此页面';
+    getEl('status').className='status error';
+    getEl('btn').className='btn';
+    getEl('btn').textContent='确认收款';
+    getEl('btn').disabled=false;
+    transferRunning=false;
+    return;
+  }
+
+  WeixinJSBridge.invoke('requestMerchantTransfer',{
+    mchId:mchId,
+    appId:appId,
+    package:pkg
+  },function(res){
+    var msg=(res&&res.err_msg)||'';
+    if(msg.indexOf('ok')!==-1){
+      getEl('title').textContent='收款成功';
+      getEl('desc').textContent='资金已到账微信零钱';
+      getEl('desc').className='desc success';
+      getEl('btn').style.display='none';
+      getEl('status').textContent='';
+    }else if(msg.indexOf('cancel')!==-1){
+      getEl('status').textContent='已取消收款';
+      getEl('btn').className='btn';
+      getEl('btn').textContent='确认收款';
+      getEl('btn').disabled=false;
+      transferRunning=false;
+    }else{
+      getEl('status').textContent='收款失败: '+msg;
+      getEl('status').className='status error';
+      getEl('btn').className='btn';
+      getEl('btn').textContent='重试';
+      getEl('btn').disabled=false;
+      transferRunning=false;
+    }
+  });
+}
+
+var searchParams=new URLSearchParams(window.location.search);
+var rawHash=(window.location.hash||'').replace(/^#/,'');
+var hashParams=new URLSearchParams(rawHash.charAt(0)==='?'?rawHash.slice(1):rawHash);
+
+function getParam(){
+  for(var i=0;i<arguments.length;i++){
+    var v=searchParams.get(arguments[i])||hashParams.get(arguments[i]);
+    if(v){return v}
+  }
+  return '';
+}
+
+var t=getParam('t');
+mchId=getParam('mchid','mchId');
+appId=getParam('appid','appId');
+pkg=getParam('package','pkg');
+
+if(mchId&&appId&&pkg){
+  showTransferUI();
+}else if(t){
+  showError('当前为静态中转页，不支持短码模式，请使用含 appid/mchid/package 的直传参链接');
+}else{
+  showError('缺少必要参数(appid/mchid/package)');
+}
+</script>
+</body>
+</html>
